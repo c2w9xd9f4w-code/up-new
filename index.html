@@ -1,0 +1,190 @@
+<!-- Firebase SDK -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+  import { getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot } 
+  from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "ใส่ของคุณ",
+    authDomain: "ใส่ของคุณ",
+    projectId: "ใส่ของคุณ",
+    storageBucket: "ใส่ของคุณ",
+    messagingSenderId: "ใส่ของคุณ",
+    appId: "ใส่ของคุณ"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+
+  window.db = db;
+  window.firestore = { collection, addDoc, deleteDoc, doc, onSnapshot };
+</script>
+
+<!DOCTYPE html>
+<html lang="th">
+
+<head>
+    <meta charset="UTF-8">
+    <title>เว็บไซต์การบ้าน</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6f8;
+            padding: 20px;
+        }
+        h1 {
+            text-align: center;
+        }
+        button {
+            padding: 8px 12px;
+            margin: 5px 0;
+            cursor: pointer;
+        }
+        input, textarea, select {
+            padding: 8px;
+            margin: 5px 0;
+            width: 100%;
+        }
+        .container {
+            max-width: 650px;
+            margin: auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+        }
+        .homework {
+            border-bottom: 1px solid #ddd;
+            padding: 10px 0;
+        }
+        .urgent {
+            color: red;
+            font-weight: bold;
+        }
+        .late {
+            color: orange;
+        }
+        .details {
+            background: #f1f1f1;
+            padding: 10px;
+            margin-top: 8px;
+            display: none;
+            border-radius: 5px;
+        }
+        .delete {
+            background: red;
+            color: white;
+            border: none;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+        <h1>📚 ระบบจัดการการบ้าน</h1>
+
+        <h3>เพิ่มการบ้าน</h3>
+        <input id="title" placeholder="ชื่อการบ้าน">
+        <textarea id="detail" placeholder="รายละเอียดงาน"></textarea>
+        <input id="date" type="date">
+        <select id="type">
+            <option value="urgent">การบ้านส่งด่วน</option>
+            <option value="late">การบ้านส่งช้า</option>
+        </select>
+        <button onclick="addHomework()">➕ เพิ่มการบ้าน</button>
+
+        <hr>
+
+        <button onclick="filterHomework('urgent')">การบ้านส่งด่วน</button>
+        <button onclick="filterHomework('late')">การบ้านส่งช้า</button>
+        <button onclick="filterHomework('all')">การบ้านทั้งหมด</button>
+
+        <div id="list"></div>
+    </div>
+
+    <script type="module">
+        const db = window.db;
+        const { collection, addDoc, deleteDoc, doc, onSnapshot } = window.firestore;
+
+        let currentFilter = "all";
+
+        // ฟังก์ชันเพิ่มการบ้าน
+        window.addHomework = async function() {
+            const title = document.getElementById("title").value;
+            const detail = document.getElementById("detail").value;
+            const date = document.getElementById("date").value;
+            const type = document.getElementById("type").value;
+
+            if (!title || !date) {
+                alert("กรุณากรอกข้อมูลให้ครบ");
+                return;
+            }
+
+            await addDoc(collection(db, "homework"), { title, detail, date, type });
+
+            document.getElementById("title").value = "";
+            document.getElementById("detail").value = "";
+            document.getElementById("date").value = "";
+        }
+
+        // ฟังก์ชันลบการบ้าน
+        window.deleteHomework = async function(id) {
+            await deleteDoc(doc(db, "homework", id));
+        }
+
+        // ฟังก์ชันเปิด-ปิดรายละเอียด
+        window.toggleDetail = function(id) {
+            const el = document.getElementById(id);
+            el.style.display = el.style.display === "none" ? "block" : "none";
+        }
+
+        // ฟังก์ชันกรองประเภทการบ้าน
+        window.filterHomework = function(filter) {
+            currentFilter = filter;
+        }
+
+        // โหลดข้อมูลแบบเรียลไทม์
+        onSnapshot(collection(db, "homework"), (snapshot) => {
+            const list = document.getElementById("list");
+            list.innerHTML = "";
+
+            const today = new Date().toISOString().split("T")[0];
+
+            let items = [];
+            snapshot.forEach(docSnap => {
+                const h = docSnap.data();
+                h.id = docSnap.id;
+                if (h.date >= today) items.push(h);
+            });
+
+            // กรองตามประเภท
+            let filtered = items;
+            if (currentFilter !== "all") {
+                filtered = items.filter(h => h.type === currentFilter);
+            }
+
+            // เรียงตามวันที่
+            filtered.sort((a, b) => a.date.localeCompare(b.date));
+
+            // แสดงผล
+            filtered.forEach((h, index) => {
+                const detailId = "detail-" + index;
+                const div = document.createElement("div");
+                div.className = "homework " + h.type;
+                div.innerHTML = `
+                    <strong>${h.title}</strong><br>
+                    📅 กำหนดส่ง: ${h.date}<br>
+                    <button onclick="toggleDetail('${detailId}')">ดูรายละเอียด</button>
+                    <button class="delete" onclick="deleteHomework('${h.id}')">ลบ</button>
+                    <div id="${detailId}" class="details">
+                        ${h.detail || "ไม่มีรายละเอียดเพิ่มเติม"}
+                    </div>
+                `;
+                list.appendChild(div);
+            });
+        });
+    </script>
+
+</body>
+
+</html>
